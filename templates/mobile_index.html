@@ -1,0 +1,901 @@
+{% extends "mobile_base.html" %}
+
+{% block title %}历史记录 - 储冰检查{% endblock %}
+{% block header_title %}历史记录{% endblock %}
+{% block tab_active %}active{% endblock %}
+
+{% block content %}
+<div class="content">
+    <!-- 刷新按钮 -->
+    <div style="position: fixed; top: 70px; right: 16px; z-index: 999;">
+        <button onclick="refreshData()" 
+                id="refreshBtn"
+                style="background: white; 
+                       border: 1px solid #e8e8e8; 
+                       border-radius: 8px; 
+                       padding: 8px 16px; 
+                       font-size: 13px; 
+                       cursor: pointer;
+                       box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+                       display: flex;
+                       align-items: center;
+                       gap: 6px;">
+            <svg id="refreshIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;">
+                <path d="M23 4v6h-6M1 20v-6h6"/>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+            </svg>
+            <span id="refreshText">刷新</span>
+        </button>
+    </div>
+    
+    <!-- 自动刷新倒计时 -->
+    <div style="position: fixed; top: 70px; left: 16px; z-index: 999; font-size: 11px; color: #999; background: white; padding: 6px 12px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
+        <span id="countdown">30</span>秒后自动刷新
+    </div>
+
+    {% if results and results.get('data') %}
+        {% set total_count = results.get('count', 0) %}
+        {% set completed_count = results.get('data', [])|selectattr('results')|list|length %}
+        {% set processing_count = total_count - completed_count %}
+        
+        <!-- 统计卡片 -->
+        <div class="card" style="background: linear-gradient(135deg, #1890ff 0%, #096dd9 100%); color: white; margin-bottom: 16px;">
+            <div style="text-align: center; padding: 20px 0;">
+                <div style="font-size: 48px; font-weight: bold;">{{ total_count }}</div>
+                <div style="font-size: 14px; opacity: 0.9;">总巡检记录</div>
+                <div style="margin-top: 16px; display: flex; justify-content: center; gap: 24px;">
+                    <div>
+                        <div style="font-size: 24px; font-weight: 600;">{{ completed_count }}</div>
+                        <div style="font-size: 12px; opacity: 0.8;">已完成</div>
+                    </div>
+                    <div>
+                        <div style="font-size: 24px; font-weight: 600;">{{ processing_count }}</div>
+                        <div style="font-size: 12px; opacity: 0.8;">处理中</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 记录列表 -->
+        {% for item in results.get('data', []) %}
+        <div class="list-item" onclick="if(!event.target.closest('.video-actions')) viewDetail('{{ item.get('task_id') }}')">
+            <!-- 任务ID和状态 -->
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
+                <div style="flex: 1;">
+                    <div style="font-size: 12px; color: #999; margin-bottom: 4px;">任务编号</div>
+                    <div style="font-size: 13px; color: #666; font-weight: 600;">
+                        #{{ item.get('task_id', '-')[-8:] }}
+                    </div>
+                </div>
+                {% if item.get('results') and item.get('results')|length > 0 %}
+                    <span class="status-tag status-success">已完成</span>
+                {% else %}
+                    <span class="status-tag status-pending">处理中</span>
+                {% endif %}
+            </div>
+
+            <!-- 检测结果（如果有） -->
+            {% for result in item.get('results', [])[:1] %}
+                {% set analysis = result.get('result', {}).get('analysis_result', {}) %}
+
+                <!-- 设备和巡检项 -->
+                <div style="display: flex; gap: 12px; margin-bottom: 12px;">
+                    <div style="flex: 1;">
+                        <div style="font-size: 12px; color: #999; margin-bottom: 4px;">设备编号</div>
+                        <div style="font-size: 14px; color: #333; font-weight: 600;">
+                            {{ result.get('device_id', '未指定') or '未指定' }}
+                        </div>
+                    </div>
+                    <div style="flex: 1;">
+                        <div style="font-size: 12px; color: #999; margin-bottom: 4px;">检测项目</div>
+                        <div style="font-size: 14px; color: #333; font-weight: 600;">
+                            {% if result.get('item_code') == '000012' %}
+                                制冰机开门检测
+                            {% else %}
+                                {{ result.get('item_code', '未知') }}
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 总体评分 -->
+                <div style="background: #f8f9ff; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <div style="font-size: 12px; color: #999; margin-bottom: 4px;">总体评分</div>
+                            <div style="font-size: 28px; font-weight: bold; color: #1890ff;">
+                                {{ analysis.get('overall_score', '-') }}
+                            </div>
+                        </div>
+                        <div style="text-align: right;">
+                            <div style="font-size: 12px; color: #999; margin-bottom: 4px;">检测时间</div>
+                            <div style="font-size: 12px; color: #666;">
+                                {{ analysis.get('image_timestamp', '-') }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 检测摘要 -->
+                {% set summary = analysis.get('summary', '') %}
+                {% if summary %}
+                <div style="margin-bottom: 12px;">
+                    <div style="font-size: 12px; color: #999; margin-bottom: 4px;">检测摘要</div>
+                    <div style="font-size: 13px; color: #666; line-height: 1.5;">
+                        {{ summary }}
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- 检测到的问题 -->
+                {% set issues = analysis.get('issues', []) %}
+                {% if issues %}
+                <div style="margin-bottom: 12px;">
+                    <div style="font-size: 12px; color: #999; margin-bottom: 8px;">检测问题 ({{ issues|length }}个)</div>
+                    {% for issue in issues %}
+                    <div style="background: #fff7ed; padding: 10px; border-radius: 8px; margin-bottom: 6px; border-left: 3px solid #f59e0b;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                            <span style="font-size: 14px; font-weight: 600; color: #f59e0b;">
+                                {{ issue.get('type', '未知问题') }}
+                            </span>
+                            <span style="font-size: 11px; padding: 2px 8px; background: #fef2f2; color: #ef4444; border-radius: 10px;">
+                                {{ issue.get('severity', '未知') }}
+                            </span>
+                        </div>
+                        <p style="font-size: 12px; color: #666; line-height: 1.4; margin-bottom: 4px;">
+                            {{ issue.get('description', '无描述') }}
+                        </p>
+                        <div style="font-size: 11px; color: #999;">
+                            置信度 {{ issue.get('confidence', 0) }}% · 持续 {{ issue.get('duration_sec', 0) }}秒
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <!-- 视频检测信息 -->
+                {% set video_result = result.get('result', {}).get('detection_video_result', {}) %}
+                {% if video_result %}
+                <div style="background: #f0f9ff; padding: 10px; border-radius: 8px; border-left: 3px solid #3b82f6; margin-bottom: 12px;">
+                    <div style="font-size: 12px; color: #3b82f6; font-weight: 600; margin-bottom: 4px;">
+                        视频检测结果
+                    </div>
+                    <div style="font-size: 11px; color: #666; margin-bottom: 4px;">
+                        检测片段 {{ video_result.get('items', [])|length }} 个
+                    </div>
+                    {% if video_result.get('upload', {}).get('target_url') %}
+                    <div class="video-actions" style="margin-top: 12px;" onclick="event.stopPropagation(); event.preventDefault(); return false;">
+                        <!-- 播放按钮 -->
+                        <button type="button" 
+                                onclick="event.cancelBubble=true; if(event.stopPropagation)event.stopPropagation(); window.open('{{ video_result.get('upload', {}).get('target_url') }}', '_blank'); return false;"
+                                style="background: linear-gradient(135deg, #1890ff 0%, #096dd9 100%); 
+                                       color: white; 
+                                       border: none; 
+                                       padding: 14px 20px; 
+                                       border-radius: 10px; 
+                                       font-size: 15px; 
+                                       font-weight: 600;
+                                       cursor: pointer; 
+                                       width: 100%; 
+                                       box-shadow: 0 2px 8px rgba(24, 144, 255, 0.3);
+                                       transition: all 0.3s;">
+                            <span style="display: flex; align-items: center; justify-content: center; gap: 8px;">
+                                <svg viewBox="0 0 24 24" fill="currentColor" style="width:20px;height:20px;">
+                                    <path d="M8 5v14l11-7z"/>
+                                </svg>
+                                播放标注视频
+                            </span>
+                        </button>
+                        
+                        <!-- 视频地址和复制按钮 -->
+                        <div style="margin-top: 8px; background: #f5f5f5; padding: 10px; border-radius: 8px;" onclick="event.cancelBubble=true;">
+                            <div style="font-size: 12px; color: #999; margin-bottom: 6px;">视频地址</div>
+                            <div style="display: flex; gap: 8px; align-items: center;">
+                                <input type="text" 
+                                       value="{{ video_result.get('upload', {}).get('target_url') }}" 
+                                       readonly 
+                                       id="video-url-{{ loop.index }}"
+                                       style="flex: 1; padding: 8px; border: 1px solid #e8e8e8; border-radius: 6px; font-size: 11px; background: white; color: #666;"
+                                       onclick="this.select();">
+                                <button onclick="event.cancelBubble=true; copyVideoUrl('{{ video_result.get('upload', {}).get('target_url') }}', this)"
+                                        style="padding: 8px 12px; background: #52c41a; color: white; border: none; border-radius: 6px; font-size: 12px; cursor: pointer; white-space: nowrap;">
+                                    复制
+                                </button>
+                                <a href="{{ video_result.get('upload', {}).get('target_url') }}" 
+                                   target="_blank"
+                                   onclick="event.cancelBubble=true;"
+                                   style="padding: 8px 12px; background: #1890ff; color: white; border-radius: 6px; font-size: 12px; text-decoration: none; white-space: nowrap;">
+                                    打开
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+            {% endfor %}
+
+            <!-- 完整任务ID -->
+            <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #f0f0f0;">
+                <div style="font-size: 12px; color: #999; margin-bottom: 4px;">完整任务ID</div>
+                <div style="font-size: 11px; color: #666; font-family: monospace; word-break: break-all;">
+                    {{ item.get('task_id', '-') }}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+
+    {% else %}
+        <div class="empty-state">
+            <div style="font-size: 48px; margin-bottom: 16px; opacity: 0.3;">暂无记录</div>
+            <div class="empty-text">还没有巡检记录</div>
+            <button class="btn btn-primary" style="margin-top: 20px;" onclick="location.href='/upload'">
+                开始上传检测
+            </button>
+        </div>
+    {% endif %}
+</div>
+
+<!-- 详情模态框 -->
+<div id="detailModal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:9999; overflow-y: auto;">
+    <div style="background:white; min-height:100vh; padding-bottom:80px;">
+        <div class="header">
+            <div class="header-back" onclick="closeDetail()">←</div>
+            <div class="header-title">检测结果详情</div>
+            <div class="header-action"></div>
+        </div>
+        <div class="content" style="padding-top:0;" id="detailContent">
+            <!-- 动态加载内容 -->
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 自动刷新相关变量
+let countdown = 30;
+let countdownTimer;
+let isRefreshing = false;
+
+// 页面加载时启动自动刷新
+document.addEventListener('DOMContentLoaded', function() {
+    startAutoRefresh();
+});
+
+// 启动自动刷新
+function startAutoRefresh() {
+    countdown = 30;
+    updateCountdown();
+    
+    countdownTimer = setInterval(function() {
+        countdown--;
+        updateCountdown();
+        
+        if (countdown <= 0) {
+            refreshData();
+        }
+    }, 1000);
+}
+
+// 更新倒计时显示
+function updateCountdown() {
+    const countdownEl = document.getElementById('countdown');
+    if (countdownEl) {
+        countdownEl.textContent = countdown;
+    }
+}
+
+// 手动刷新数据
+function refreshData() {
+    if (isRefreshing) return;
+    
+    isRefreshing = true;
+    
+    // 显示刷新状态
+    const refreshBtn = document.getElementById('refreshBtn');
+    const refreshIcon = document.getElementById('refreshIcon');
+    const refreshText = document.getElementById('refreshText');
+    
+    refreshBtn.disabled = true;
+    refreshIcon.style.animation = 'spin 1s linear infinite';
+    refreshText.textContent = '刷新中...';
+    
+    // 重置倒计时
+    clearInterval(countdownTimer);
+    countdown = 30;
+    updateCountdown();
+    
+    // 刷新页面
+    setTimeout(function() {
+        location.reload();
+    }, 500);
+}
+
+// 添加旋转动画
+const style = document.createElement('style');
+style.textContent = `
+    @keyframes spin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+    }
+`;
+document.head.appendChild(style);
+
+function viewDetail(taskId) {
+    const modal = document.getElementById('detailModal');
+    const content = document.getElementById('detailContent');
+
+    // 显示加载状态
+    content.innerHTML = '<div class="loading"><div class="loading-spinner"></div><div>加载中...</div></div>';
+    modal.style.display = 'block';
+    document.body.style.overflow = 'hidden';
+
+    // 加载详情
+    fetch(`/detail/${taskId}`)
+        .then(response => response.text())
+        .then(html => {
+            content.innerHTML = html;
+        })
+        .catch(error => {
+            content.innerHTML = '<div class="empty-state" style="padding:100px 20px;"><div style="font-size:48px;margin-bottom:16px;opacity:0.3;">加载失败</div><div class="empty-text">' + error + '</div></div>';
+        });
+}
+
+function closeDetail() {
+    const modal = document.getElementById('detailModal');
+    modal.style.display = 'none';
+    document.body.style.overflow = 'auto';
+}
+
+function previewVideo(url) {
+    // 调试：确认函数被调用
+    console.log('=== previewVideo called ===');
+    console.log('URL:', url);
+    
+    if (!url) {
+        alert('视频URL为空，无法播放');
+        return;
+    }
+    
+    // 立即显示加载提示
+    const loadingDiv = document.createElement('div');
+    loadingDiv.innerHTML = '<div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:white;padding:20px;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,0.3);z-index:10001;text-align:center;"><div style="font-size:16px;color:#1890ff;">正在打开播放器...</div></div>';
+    document.body.appendChild(loadingDiv);
+    
+    setTimeout(() => {
+        loadingDiv.remove();
+        
+        // 创建视频预览模态框
+        const modal = document.createElement('div');
+        modal.id = 'videoModal';
+        modal.style.cssText = 'display:flex; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.9); z-index:10000; align-items:center; justify-content:center; flex-direction:column;';
+        
+        modal.innerHTML = `
+            <div style="width:95%; max-width:900px; background:white; border-radius:12px; overflow:hidden; display:flex; flex-direction:column;">
+                <div style="padding:12px 16px; background:#1890ff; color:white; display:flex; justify-content:space-between; align-items:center; flex-shrink:0;">
+                    <div style="font-weight:600; font-size:16px;">视频预览</div>
+                    <div style="display:flex; gap:12px; align-items:center;">
+                        <a href="${url}" target="_blank" download style="color:white; font-size:13px; text-decoration:none;">下载视频</a>
+                        <div onclick="closeVideoModal()" style="font-size:28px; cursor:pointer; width:32px; height:32px; display:flex; align-items:center; justify-content:center;">×</div>
+                    </div>
+                </div>
+                <div style="position:relative; background:black; flex:1; display:flex; align-items:center; justify-content:center; min-height:400px;">
+                    <video id="videoPlayer" 
+                           controls 
+                           autoplay
+                           preload="metadata"
+                           style="width:100%; max-height:70vh; outline:none;"
+                           onloadedmetadata="this.parentElement.querySelector('.loading').style.display='none'"
+                           onerror="handleVideoError(this, '${url}')">
+                        <source src="${url}" type="video/mp4">
+                        <source src="${url}" type="video/webm">
+                        <source src="${url}" type="video/ogg">
+                        您的浏览器不支持视频播放
+                    </video>
+                    <div class="loading" style="position:absolute; text-align:center;">
+                        <div class="loading-spinner"></div>
+                        <div style="margin-top:12px; color:#999;">加载视频中...</div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        document.body.appendChild(modal);
+        document.body.style.overflow = 'hidden';
+
+        // 点击背景关闭
+        modal.addEventListener('click', function(e) {
+            if (e.target === modal) {
+                closeVideoModal();
+            }
+        });
+        
+        // 尝试加载视频
+        const video = document.getElementById('videoPlayer');
+        video.load();
+        
+        console.log('=== Video modal created ===');
+    }, 100);
+}
+
+function handleVideoError(video, url) {
+    const container = video.parentElement;
+    container.innerHTML = `
+        <div style="text-align:center; padding:40px; color:#999;">
+            <div style="font-size:48px; margin-bottom:16px;">⚠️</div>
+            <div style="font-size:16px; margin-bottom:12px;">视频加载失败</div>
+            <div style="font-size:13px; margin-bottom:20px;">可能是网络问题或视频格式不支持</div>
+            <a href="${url}" target="_blank" 
+               style="display:inline-block; padding:10px 20px; background:#1890ff; color:white; border-radius:8px; text-decoration:none;">
+                直接打开视频链接
+            </a>
+        </div>
+    `;
+}
+
+function closeVideoModal() {
+    const modal = document.getElementById('videoModal');
+    if (modal) {
+        const video = modal.querySelector('video');
+        if (video) video.pause();
+        modal.remove();
+        document.body.style.overflow = 'auto';
+    }
+}
+
+function copyVideoUrl(url, button) {
+    // 复制到剪贴板
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+            const originalText = button.innerText;
+            button.innerText = '已复制';
+            button.style.background = '#52c41a';
+            setTimeout(() => {
+                button.innerText = originalText;
+            }, 2000);
+        }).catch(() => {
+            fallbackCopy(url, button);
+        });
+    } else {
+        fallbackCopy(url, button);
+    }
+}
+
+function fallbackCopy(url, button) {
+    // 兼容旧浏览器
+    const input = document.createElement('input');
+    input.value = url;
+    document.body.appendChild(input);
+    input.select();
+    document.execCommand('copy');
+    document.body.removeChild(input);
+    
+    const originalText = button.innerText;
+    button.innerText = '已复制';
+    button.style.background = '#52c41a';
+    setTimeout(() => {
+        button.innerText = originalText;
+    }, 2000);
+}
+
+function viewReport(reportUrl, taskId) {
+    // 创建报告模态框 - 使用iframe嵌入HTML
+    const modal = document.createElement('div');
+    modal.id = 'reportModal';
+    modal.style.cssText = 'display:flex; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.9); z-index:10000; align-items:center; justify-content:center;';
+    
+    modal.innerHTML = `
+        <div style="width:95%; height:90%; background:white; border-radius:12px; overflow:hidden; display:flex; flex-direction:column;">
+            <div style="padding:12px 16px; background:#1890ff; color:white; display:flex; justify-content:space-between; align-items:center; flex-shrink:0;">
+                <div style="font-weight:600; font-size:16px;">检测报告 - ${taskId}</div>
+                <div style="display:flex; gap:12px; align-items:center;">
+                    <a href="${reportUrl}" target="_blank" style="color:white; font-size:13px; text-decoration:none;">新窗口打开</a>
+                    <div onclick="closeReportModal()" style="font-size:28px; cursor:pointer; width:32px; height:32px; display:flex; align-items:center; justify-content:center;">×</div>
+                </div>
+            </div>
+            <iframe id="reportFrame" 
+                    src="/api/report?url=${encodeURIComponent(reportUrl)}"
+                    style="flex:1; width:100%; border:none; background:white;"
+                    onload="this.parentElement.querySelector('.loading').style.display='none'">
+            </iframe>
+            <div class="loading" style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); text-align:center;">
+                <div class="loading-spinner"></div>
+                <div style="margin-top:12px; color:#666;">加载报告中...</div>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    document.body.style.overflow = 'hidden';
+    
+    // 点击背景关闭
+    modal.addEventListener('click', function(e) {
+        if (e.target === modal) {
+            closeReportModal();
+        }
+    });
+}
+
+function closeReportModal() {
+    const modal = document.getElementById('reportModal');
+    if (modal) {
+        modal.remove();
+        document.body.style.overflow = 'auto';
+    }
+}
+            
+            // 字段翻译字典
+            const fieldNames = {
+                'task_id': '任务编号',
+                'device_id': '设备编号',
+                'item_code': '巡检项编码',
+                'overall_score': '总体评分',
+                'image_timestamp': '检测时间',
+                'summary': '检测摘要',
+                'issues': '问题详情',
+                'type': '问题类型',
+                'severity': '严重程度',
+                'description': '问题描述',
+                'confidence': '置信度',
+                'count': '数量',
+                'duration_sec': '持续时长',
+                'video_id': '视频ID',
+                'result_reason': '结果原因',
+                'video_file': '视频文件',
+                'items': '检测项',
+                'detection_segments': '检测片段',
+                'start_time': '开始时间',
+                'end_time': '结束时间',
+                'upload': '上传信息',
+                'target_url': '标注视频链接',
+                'method': '上传方法',
+                'status_code': '状态码',
+                'file_name': '视频文件名',
+                'report_url': '完整报告链接',
+                'results': '检测结果',
+                'result': '结果详情',
+                'analysis_result': '分析结果',
+                'detection_video_result': '视频检测信息'
+            };
+            
+            // 格式化值
+            function formatValue(value, key) {
+                if (value === null || value === undefined) return '-';
+                if (typeof value === 'boolean') return value ? '是' : '否';
+                if (typeof value === 'number') return value.toString();
+                if (typeof value === 'string') {
+                    // 如果是URL，显示为链接
+                    if (key.includes('url') || key.includes('_url')) {
+                        return `<a href="${value}" target="_blank" style="color:#1890ff; word-break:break-all;">${value}</a>`;
+                    }
+                    return value;
+                }
+                return JSON.stringify(value);
+            }
+            
+            // 渲染字段
+            function renderFields(obj, level = 0) {
+                if (!obj || typeof obj !== 'object') return '';
+                
+                let html = '';
+                const padding = level * 20;
+                
+                for (const [key, value] of Object.entries(obj)) {
+                    const displayName = fieldNames[key] || key;
+                    
+                    if (value === null || value === undefined) continue;
+                    
+                    // 特殊处理：标注视频地址
+                    if (key === 'target_url' && value) {
+                        html += `
+                            <div style="background:#f8f9ff; padding:12px; border-radius:8px; margin-bottom:12px;">
+                                <div style="font-size:13px; color:#999; margin-bottom:8px;">${displayName}</div>
+                                <video controls preload="metadata" style="width:100%; border-radius:8px; background:black;">
+                                    <source src="${value}" type="video/mp4">
+                                </video>
+                                <a href="${value}" target="_blank" style="display:block; text-align:center; margin-top:8px; color:#1890ff; font-size:12px;">
+                                    在新窗口打开
+                                </a>
+                            </div>
+                        `;
+                        continue;
+                    }
+                    
+                    // 数组
+                    if (Array.isArray(value)) {
+                        if (value.length === 0) continue;
+                        
+                        html += `
+                            <div style="margin-bottom:12px; padding-left:${padding}px;">
+                                <div style="font-size:14px; font-weight:600; color:#333; margin-bottom:8px;">
+                                    ${displayName} (${value.length}个)
+                                </div>
+                        `;
+                        
+                        value.forEach((item, index) => {
+                            if (typeof item === 'object') {
+                                html += `
+                                    <div style="background:#f8f9ff; padding:12px; border-radius:8px; margin-bottom:8px; border-left:3px solid #1890ff;">
+                                        <div style="font-size:12px; color:#1890ff; font-weight:600; margin-bottom:8px;">
+                                            #${index + 1}
+                                        </div>
+                                        ${renderFields(item, level + 1)}
+                                    </div>
+                                `;
+                            } else {
+                                html += `
+                                    <div style="padding:8px 12px; background:#f8f9ff; border-radius:6px; margin-bottom:4px; font-size:13px;">
+                                        ${formatValue(item, key)}
+                                    </div>
+                                `;
+                            }
+                        });
+                        
+                        html += `</div>`;
+                        continue;
+                    }
+                    
+                    // 对象
+                    if (typeof value === 'object') {
+                        html += `
+                            <div style="margin-bottom:12px; padding-left:${padding}px;">
+                                <div style="font-size:14px; font-weight:600; color:#333; margin-bottom:8px;">
+                                    ${displayName}
+                                </div>
+                                <div style="background:#f8f9ff; padding:12px; border-radius:8px;">
+                                    ${renderFields(value, level + 1)}
+                                </div>
+                            </div>
+                        `;
+                        continue;
+                    }
+                    
+                    // 普通字段
+                    html += `
+                        <div class="detail-row" style="padding:8px 0; border-bottom:1px solid #f0f0f0;">
+                            <span style="font-size:13px; color:#999;">${displayName}</span>
+                            <span style="font-size:13px; color:#333; font-weight:600; max-width:60%; text-align:right; word-break:break-all;">
+                                ${formatValue(value, key)}
+                            </span>
+                        </div>
+                    `;
+                }
+                
+                return html;
+            }
+            
+            // 渲染报告
+            let html = `
+                <div style="background:#f8f9ff; padding:16px; border-radius:8px; margin-bottom:20px;">
+                    <div style="font-size:14px; color:#999; margin-bottom:8px;">任务编号</div>
+                    <div style="font-size:13px; font-family:monospace; color:#333; word-break:break-all;">
+                        ${taskId}
+                    </div>
+                </div>
+            `;
+            
+            // 展示数据
+            if (data.data && data.data.length > 0) {
+                data.data.forEach((item, index) => {
+                    const results = item.results || [];
+                    
+                    results.forEach((result, rIndex) => {
+                        const analysis = result.result?.analysis_result || {};
+                        const videoResult = result.result?.detection_video_result || {};
+                        
+                        html += `
+                            <div style="margin-bottom:24px; padding-bottom:24px; border-bottom:1px solid #e8e8e8;">
+                                <div style="font-size:16px; font-weight:600; color:#1890ff; margin-bottom:16px;">
+                                    记录 #${rIndex + 1}
+                                </div>
+                                
+                                <!-- 基础信息 -->
+                                <div style="background:#f8f9ff; padding:16px; border-radius:8px; margin-bottom:16px;">
+                                    <div style="font-size:14px; font-weight:600; color:#1890ff; margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid #e0e0ff;">
+                                        基础信息
+                                    </div>
+                                    <div class="detail-row">
+                                        <span style="font-size:13px; color:#999;">1. 任务编号</span>
+                                        <span style="font-size:13px; color:#333; font-weight:600;">${item.task_id || '-'}</span>
+                                    </div>
+                                    <div class="detail-row">
+                                        <span style="font-size:13px; color:#999;">2. 检测状态</span>
+                                        <span style="font-size:13px; color:#10b981; font-weight:600;">已完成</span>
+                                    </div>
+                                    <div class="detail-row">
+                                        <span style="font-size:13px; color:#999;">3. 设备编号</span>
+                                        <span style="font-size:13px; color:#333; font-weight:600;">${result.device_id || '未指定'}</span>
+                                    </div>
+                                    <div class="detail-row">
+                                        <span style="font-size:13px; color:#999;">4. 检测项目</span>
+                                        <span style="font-size:13px; color:#333; font-weight:600;">${result.item_code === '000012' ? '制冰机开门检测' : result.item_code}</span>
+                                    </div>
+                                </div>
+                                
+                                <!-- 检测结果 -->
+                                <div style="background:#f0fdf4; padding:16px; border-radius:8px; margin-bottom:16px;">
+                                    <div style="font-size:14px; font-weight:600; color:#10b981; margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid #d1fae5;">
+                                        检测结果
+                                    </div>
+                                    <div class="detail-row">
+                                        <span style="font-size:13px; color:#999;">5. 总体评分</span>
+                                        <span style="font-size:20px; color:#10b981; font-weight:bold;">${analysis.overall_score || '-'}</span>
+                                    </div>
+                                    <div class="detail-row">
+                                        <span style="font-size:13px; color:#999;">6. 检测时间</span>
+                                        <span style="font-size:13px; color:#333; font-weight:600;">${analysis.image_timestamp || '-'}</span>
+                                    </div>
+                                    <div class="detail-row">
+                                        <span style="font-size:13px; color:#999;">7. 检测摘要</span>
+                                        <span style="font-size:13px; color:#666; max-width:60%; text-align:right; word-break:break-all;">${analysis.summary || '-'}</span>
+                                    </div>
+                                    <div class="detail-row">
+                                        <span style="font-size:13px; color:#999;">8. 问题数量</span>
+                                        <span style="font-size:13px; color:#f59e0b; font-weight:600;">${analysis.issues?.length || 0}个</span>
+                                    </div>
+                                </div>
+                                
+                                <!-- 问题详情 -->
+                                ${analysis.issues && analysis.issues.length > 0 ? `
+                                    <div style="background:#fff7ed; padding:16px; border-radius:8px; margin-bottom:16px;">
+                                        <div style="font-size:14px; font-weight:600; color:#f59e0b; margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid #fed7aa;">
+                                            问题详情
+                                        </div>
+                                        ${analysis.issues.map((issue, iIndex) => `
+                                            <div style="background:white; padding:12px; border-radius:8px; margin-bottom:8px; border-left:3px solid #f59e0b;">
+                                                <div style="font-size:12px; color:#f59e0b; font-weight:600; margin-bottom:8px;">问题 #${iIndex + 1}</div>
+                                                <div class="detail-row">
+                                                    <span style="font-size:12px; color:#999;">9. 问题类型</span>
+                                                    <span style="font-size:12px; color:#333; font-weight:600;">${issue.type || '-'}</span>
+                                                </div>
+                                                <div class="detail-row">
+                                                    <span style="font-size:12px; color:#999;">10. 问题描述</span>
+                                                    <span style="font-size:12px; color:#666; max-width:60%; text-align:right;">${issue.description || '-'}</span>
+                                                </div>
+                                                <div class="detail-row">
+                                                    <span style="font-size:12px; color:#999;">11. 严重程度</span>
+                                                    <span style="font-size:11px; padding:2px 8px; background:#fef2f2; color:#ef4444; border-radius:10px;">${issue.severity || '-'}</span>
+                                                </div>
+                                                <div class="detail-row">
+                                                    <span style="font-size:12px; color:#999;">12. 置信度</span>
+                                                    <span style="font-size:12px; color:#333; font-weight:600;">${issue.confidence || 0}%</span>
+                                                </div>
+                                                <div class="detail-row">
+                                                    <span style="font-size:12px; color:#999;">13. 持续时长</span>
+                                                    <span style="font-size:12px; color:#333; font-weight:600;">${issue.duration_sec || 0}秒</span>
+                                                </div>
+                                                ${issue.video_id ? `
+                                                    <div class="detail-row">
+                                                        <span style="font-size:12px; color:#999;">14. 视频ID</span>
+                                                        <span style="font-size:12px; color:#333; font-weight:600;">${issue.video_id}</span>
+                                                    </div>
+                                                ` : ''}
+                                                ${issue.start_time ? `
+                                                    <div class="detail-row">
+                                                        <span style="font-size:12px; color:#999;">15. 开始时间</span>
+                                                        <span style="font-size:12px; color:#333; font-weight:600;">${issue.start_time}秒</span>
+                                                    </div>
+                                                ` : ''}
+                                                ${issue.end_time ? `
+                                                    <div class="detail-row">
+                                                        <span style="font-size:12px; color:#999;">16. 结束时间</span>
+                                                        <span style="font-size:12px; color:#333; font-weight:600;">${issue.end_time}秒</span>
+                                                    </div>
+                                                ` : ''}
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                ` : ''}
+                                
+                                <!-- 视频信息 -->
+                                ${videoResult.upload?.target_url || videoResult.items ? `
+                                    <div style="background:#e6f7ff; padding:16px; border-radius:8px; margin-bottom:16px;">
+                                        <div style="font-size:14px; font-weight:600; color:#1890ff; margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid #bae7ff;">
+                                            视频信息
+                                        </div>
+                                        ${videoResult.items ? `
+                                            <div class="detail-row">
+                                                <span style="font-size:13px; color:#999;">17. 检测片段数量</span>
+                                                <span style="font-size:13px; color:#333; font-weight:600;">${videoResult.items.length}个</span>
+                                            </div>
+                                        ` : ''}
+                                        ${videoResult.upload?.target_url ? `
+                                            <div class="detail-row">
+                                                <span style="font-size:13px; color:#999;">18. 标注视频链接</span>
+                                                <a href="${videoResult.upload.target_url}" target="_blank" style="font-size:13px; color:#1890ff; font-weight:600;">点击查看</a>
+                                            </div>
+                                            <div style="margin-top:12px;">
+                                                <video controls preload="metadata" style="width:100%; border-radius:8px; background:black;">
+                                                    <source src="${videoResult.upload.target_url}" type="video/mp4">
+                                                </video>
+                                            </div>
+                                        ` : ''}
+                                        ${videoResult.upload?.file_name ? `
+                                            <div class="detail-row">
+                                                <span style="font-size:13px; color:#999;">19. 视频文件名</span>
+                                                <span style="font-size:12px; color:#333; font-weight:600; word-break:break-all;">${videoResult.upload.file_name}</span>
+                                            </div>
+                                        ` : ''}
+                                    </div>
+                                ` : ''}
+                                
+                                <!-- 其他 -->
+                                <div style="background:#fafafa; padding:16px; border-radius:8px;">
+                                    <div style="font-size:14px; font-weight:600; color:#666; margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid #e8e8e8;">
+                                        其他
+                                    </div>
+                                    ${item.report_url ? `
+                                        <div class="detail-row">
+                                            <span style="font-size:13px; color:#999;">20. 完整报告链接</span>
+                                            <a href="${item.report_url}" target="_blank" style="font-size:13px; color:#1890ff; font-weight:600;">查看原始数据</a>
+                                        </div>
+                                    ` : ''}
+                                    <div class="detail-row">
+                                        <span style="font-size:13px; color:#999;">21. 巡检项编码</span>
+                                        <span style="font-size:13px; color:#333; font-weight:600;">${result.item_code || '-'}</span>
+                                    </div>
+                                    ${videoResult.items ? `
+                                        <div class="detail-row">
+                                            <span style="font-size:13px; color:#999;">22. 视频检测信息</span>
+                                            <span style="font-size:13px; color:#333; font-weight:600;">${videoResult.items.length}个检测项</span>
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        `;
+                    });
+                });
+            } else {
+                html += `
+                    <div class="empty-state" style="padding:60px 20px;">
+                        <div style="font-size:48px; margin-bottom:16px; opacity:0.3;">暂无数据</div>
+                        <div class="empty-text">报告中暂无检测数据</div>
+                    </div>
+                `;
+            }
+            
+            // 原始数据链接
+            html += `
+                <div style="margin-top:20px; padding-top:20px; border-top:1px solid #f0f0f0; text-align:center;">
+                    <a href="${reportUrl}" target="_blank" style="color:#999; font-size:12px;">
+                        查看原始JSON数据
+                    </a>
+                </div>
+            `;
+            
+            content.innerHTML = html;
+        })
+        .catch(error => {
+            document.getElementById('reportContent').innerHTML = `
+                <div class="empty-state" style="padding:60px 20px;">
+                    <div style="font-size:48px; margin-bottom:16px; opacity:0.3;">⚠️</div>
+                    <div class="empty-text">加载失败: ${error}</div>
+                    <a href="${reportUrl}" target="_blank" style="color:#1890ff; margin-top:12px; display:block;">直接访问报告</a>
+                </div>
+            `;
+        });
+    
+    // 点击背景关闭
+    modal.addEventListener('click', function(e) {
+        if (e.target === modal) {
+            closeReportModal();
+        }
+    });
+}
+
+function closeReportModal() {
+    const modal = document.getElementById('reportModal');
+    if (modal) {
+        modal.remove();
+        document.body.style.overflow = 'auto';
+    }
+}
+document.getElementById('detailModal').addEventListener('click', function(e) {
+    if (e.target === this) {
+        closeDetail();
+    }
+});
+</script>
+{% endblock %}

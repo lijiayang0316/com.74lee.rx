@@ -1,0 +1,257 @@
+{% extends "mobile_base.html" %}
+
+{% block title %}上传检测 - 储冰检查{% endblock %}
+{% block header_title %}上传检测{% endblock %}
+
+{% block content %}
+<div class="content">
+    <!-- 上传区域 -->
+    <div class="upload-area" id="uploadArea" onclick="document.getElementById('videoInput').click()">
+        <div class="upload-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:48px;height:48px;">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+        </div>
+        <div class="upload-text">点击上传视频文件</div>
+        <div class="upload-text" style="font-size:12px; margin-top:8px; color:#999;">
+            支持 MP4/AVI/MOV，最大500MB
+        </div>
+        <input type="file" id="videoInput" accept="video/*" style="display:none;">
+    </div>
+
+    <div id="selectedFile" style="display:none; margin-top:12px; padding:12px; background:white; border-radius:12px;">
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+            <div>
+                <div style="font-weight:600; color:#333;">已选择文件</div>
+                <div id="fileName" style="font-size:13px; color:#999; margin-top:4px;"></div>
+                <div id="fileSize" style="font-size:12px; color:#1890ff; margin-top:4px;"></div>
+            </div>
+            <div onclick="clearFile()" style="color:#f44336; font-size:24px; cursor:pointer;">×</div>
+        </div>
+    </div>
+
+    <!-- 视频编号 -->
+    <div class="card" style="margin-top:16px;">
+        <div class="input-group">
+            <label class="input-label">视频编号</label>
+            <input type="text" id="videoId" class="input" placeholder="自动生成或手动输入" value="{{ '%06d' % video_index.currentIndex }}">
+            <div style="font-size:12px; color:#999; margin-top:4px;">
+                当前编号范围: {{ '%06d' % video_index.startIndex }} - {{ '%06d' % video_index.currentIndex }}
+            </div>
+        </div>
+    </div>
+
+    <!-- 设备ID -->
+    <div class="card">
+        <div class="input-group">
+            <label class="input-label">设备ID（可选）</label>
+            <input type="text" id="deviceId" class="input" placeholder="留空使用默认设备">
+        </div>
+    </div>
+
+    <!-- 开始检测按钮 -->
+    <button class="btn btn-primary" id="submitBtn" onclick="uploadVideo()" style="margin-top:20px;">
+        开始检测
+    </button>
+
+    <!-- 上传进度 -->
+    <div id="progressArea" style="display:none; margin-top:20px;">
+        <div class="card">
+            <div style="text-align:center;">
+                <div class="loading-spinner"></div>
+                <div style="margin-top:12px; font-size:14px; color:#666;" id="progressText">
+                    正在上传...
+                </div>
+                <!-- 进度条 -->
+                <div style="margin-top:16px; background:#f0f0f0; border-radius:8px; height:12px; overflow:hidden;">
+                    <div id="progressBar" style="width:0%; background:linear-gradient(90deg, #1890ff, #52c41a); height:100%; transition:width 0.3s;"></div>
+                </div>
+                <!-- 上传大小和速度 -->
+                <div style="margin-top:12px; font-size:13px; color:#666;">
+                    <span id="uploadSize">0 MB</span> / <span id="totalSize">0 MB</span>
+                    <span style="margin-left:12px;" id="uploadSpeed"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 上传成功 -->
+    <div id="successArea" style="display:none; margin-top:20px;">
+        <div class="card" style="background:#f0fdf4; border:1px solid #10b981;">
+            <div style="text-align:center; color:#10b981;">
+                <div style="font-size:48px; margin-bottom:12px;">
+                    <svg viewBox="0 0 24 24" fill="currentColor" style="width:48px;height:48px;">
+                        <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/>
+                    </svg>
+                </div>
+                <div style="font-size:16px; font-weight:600;">上传成功！开始检测</div>
+                <div style="font-size:14px; margin-top:12px; color:#333; background:white; padding:12px; border-radius:8px;">
+                    <div style="font-size:12px; color:#999; margin-bottom:4px;">检测任务ID</div>
+                    <div style="font-size:16px; font-weight:600; color:#1890ff;" id="taskId"></div>
+                </div>
+            </div>
+        </div>
+        <button class="btn btn-primary" onclick="location.href='/'" style="margin-top:12px;">
+            查看历史记录
+        </button>
+    </div>
+
+    <!-- 使用说明 -->
+    <div class="card" style="margin-top:20px;">
+        <div class="card-header">使用说明</div>
+        <ol style="font-size:13px; color:#666; line-height:1.8; padding-left:20px;">
+            <li>点击上方区域选择视频文件</li>
+            <li>确认或修改视频编号</li>
+            <li>点击"开始检测"按钮</li>
+            <li>上传200MB视频约需3-5分钟，请耐心等待</li>
+            <li>上传完成后自动开始AI检测</li>
+        </ol>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let selectedFile = null;
+let uploadStartTime = null;
+
+// 文件选择
+document.getElementById('videoInput').addEventListener('change', function(e) {
+    if (e.target.files.length > 0) {
+        selectedFile = e.target.files[0];
+        
+        // 显示文件名
+        document.getElementById('fileName').textContent = selectedFile.name;
+        
+        // 格式化文件大小
+        const sizeMB = (selectedFile.size / (1024 * 1024)).toFixed(2);
+        document.getElementById('fileSize').textContent = sizeMB + ' MB';
+        
+        document.getElementById('selectedFile').style.display = 'block';
+        document.getElementById('uploadArea').style.display = 'none';
+    }
+});
+
+// 清除文件
+function clearFile() {
+    selectedFile = null;
+    document.getElementById('videoInput').value = '';
+    document.getElementById('selectedFile').style.display = 'none';
+    document.getElementById('uploadArea').style.display = 'block';
+}
+
+// 格式化文件大小
+function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+// 上传视频
+async function uploadVideo() {
+    if (!selectedFile) {
+        showToast('请先选择视频文件');
+        return;
+    }
+
+    const videoId = document.getElementById('videoId').value;
+    const deviceId = document.getElementById('deviceId').value;
+    const totalSize = selectedFile.size;
+
+    // 更新总大小显示
+    document.getElementById('totalSize').textContent = formatSize(totalSize);
+    document.getElementById('uploadSize').textContent = '0 MB';
+
+    const formData = new FormData();
+    formData.append('video', selectedFile);
+    formData.append('video_id', videoId);
+    if (deviceId) {
+        formData.append('device_id', deviceId);
+    }
+
+    // 显示进度
+    document.getElementById('progressArea').style.display = 'block';
+    document.getElementById('submitBtn').disabled = true;
+    document.getElementById('progressText').textContent = '正在上传...';
+    document.getElementById('progressBar').style.width = '0%';
+    document.getElementById('uploadSpeed').textContent = '';
+
+    uploadStartTime = Date.now();
+
+    // 使用XMLHttpRequest来跟踪上传进度
+    const xhr = new XMLHttpRequest();
+    
+    // 上传进度事件
+    xhr.upload.addEventListener('progress', function(e) {
+        if (e.lengthComputable) {
+            const percent = (e.loaded / e.total) * 100;
+            document.getElementById('progressBar').style.width = percent + '%';
+            document.getElementById('uploadSize').textContent = formatSize(e.loaded);
+            
+            // 计算上传速度
+            const elapsed = (Date.now() - uploadStartTime) / 1000;
+            if (elapsed > 0) {
+                const speed = e.loaded / elapsed;
+                const speedMB = (speed / (1024 * 1024)).toFixed(2);
+                document.getElementById('uploadSpeed').textContent = speedMB + ' MB/s';
+            }
+            
+            // 更新进度文字
+            if (percent < 30) {
+                document.getElementById('progressText').textContent = '正在上传 ' + Math.round(percent) + '%';
+            } else if (percent < 70) {
+                document.getElementById('progressText').textContent = '上传中 ' + Math.round(percent) + '%';
+            } else if (percent < 100) {
+                document.getElementById('progressText').textContent = '即将完成 ' + Math.round(percent) + '%';
+            }
+        }
+    });
+
+    // 上传完成事件
+    xhr.upload.addEventListener('load', function() {
+        document.getElementById('progressText').textContent = '上传完成，等待服务器响应...';
+    });
+
+    xhr.addEventListener('load', function() {
+        document.getElementById('progressArea').style.display = 'none';
+        
+        if (xhr.status === 200) {
+            const data = JSON.parse(xhr.responseText);
+            
+            if (data.success) {
+                document.getElementById('taskId').textContent = data.task_id;
+                document.getElementById('successArea').style.display = 'block';
+                document.getElementById('submitBtn').style.display = 'none';
+                showToast('上传成功！');
+            } else {
+                showToast('上传失败: ' + (data.error || '未知错误'));
+                document.getElementById('submitBtn').disabled = false;
+            }
+        } else {
+            showToast('上传失败: 服务器错误 ' + xhr.status);
+            document.getElementById('submitBtn').disabled = false;
+        }
+    });
+
+    xhr.addEventListener('error', function() {
+        document.getElementById('progressArea').style.display = 'none';
+        showToast('上传失败: 网络错误');
+        document.getElementById('submitBtn').disabled = false;
+    });
+
+    xhr.addEventListener('timeout', function() {
+        document.getElementById('progressArea').style.display = 'none';
+        showToast('上传超时，请重试或使用更小的文件');
+        document.getElementById('submitBtn').disabled = false;
+    });
+
+    // 设置15分钟超时
+    xhr.timeout = 15 * 60 * 1000;
+    
+    xhr.open('POST', '/upload');
+    xhr.send(formData);
+}
+</script>
+{% endblock %}

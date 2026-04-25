@@ -1,0 +1,221 @@
+{% if results and results.get('data') %}
+    {% for item in results.get('data', []) %}
+        {% if item.get('task_id') == task_id %}
+            <div style="padding-top: 56px;">
+                <!-- 任务基本信息 -->
+                <div class="detail-section">
+                    <div class="detail-title">任务基本信息</div>
+                    <div class="detail-row">
+                        <span class="detail-label">任务ID</span>
+                        <span class="detail-value" style="font-size:11px; max-width:200px; word-break:break-all;">
+                            {{ item.get('task_id', '-') }}
+                        </span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">检测状态</span>
+                        <span class="detail-value">
+                            {% if item.get('results') and item.get('results')|length > 0 %}
+                                <span style="color: #10b981;">已完成</span>
+                            {% else %}
+                                <span style="color: #f59e0b;">处理中</span>
+                            {% endif %}
+                        </span>
+                    </div>
+                    {% if item.get('report_url') %}
+                    <div class="detail-row">
+                        <span class="detail-label">完整报告</span>
+                        <a href="{{ item.get('report_url') }}" target="_blank" class="detail-value" style="color:#1890ff;">
+                            查看报告
+                        </a>
+                    </div>
+                    {% endif %}
+                </div>
+
+                {% for result in item.get('results', []) %}
+                    {% set analysis = result.get('result', {}).get('analysis_result', {}) %}
+                    {% set video_result = result.get('result', {}).get('detection_video_result', {}) %}
+
+                    <!-- 设备信息 -->
+                    <div class="detail-section">
+                        <div class="detail-title">设备信息</div>
+                        <div class="detail-row">
+                            <span class="detail-label">设备ID</span>
+                            <span class="detail-value">{{ result.get('device_id', '-') or '未指定' }}</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">巡检项编码</span>
+                            <span class="detail-value">{{ result.get('item_code', '-') }}</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">巡检项名称</span>
+                            <span class="detail-value">
+                                {% if result.get('item_code') == '000012' %}
+                                    制冰机开门检测
+                                {% else %}
+                                    {{ result.get('item_code', '-') }}
+                                {% endif %}
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- 检测评分 -->
+                    <div class="detail-section">
+                        <div class="detail-title">检测评分</div>
+                        <div style="text-align:center; padding:20px 0;">
+                            <div style="font-size:56px; font-weight:bold; color:#1890ff;">
+                                {{ analysis.get('overall_score', '-') }}
+                            </div>
+                            <div style="color:#999; font-size:14px;">总体评分</div>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">检测时间</span>
+                            <span class="detail-value">{{ analysis.get('image_timestamp', '-') }}</span>
+                        </div>
+                    </div>
+
+                    <!-- 检测摘要 -->
+                    {% set summary = analysis.get('summary', '') %}
+                    {% if summary %}
+                    <div class="detail-section">
+                        <div class="detail-title">检测摘要</div>
+                        <p style="font-size:14px; color:#666; line-height:1.6;">{{ summary }}</p>
+                    </div>
+                    {% endif %}
+
+                    <!-- 检测到的问题 -->
+                    {% set issues = analysis.get('issues', []) %}
+                    {% if issues %}
+                    <div class="detail-section">
+                        <div class="detail-title">检测到的问题 ({{ issues|length }}个)</div>
+                        {% for issue in issues %}
+                        <div style="background:#fff7ed; padding:12px; border-radius:8px; margin-bottom:8px; border-left:3px solid #f59e0b;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                <span style="font-size:14px; font-weight:600; color:#f59e0b;">
+                                    {{ issue.get('type', '-') }}
+                                </span>
+                                <span style="font-size:11px; padding:2px 8px; background:#fef2f2; color:#ef4444; border-radius:10px;">
+                                    {{ issue.get('severity', '-') }}
+                                </span>
+                            </div>
+                            <p style="font-size:13px; color:#666; margin-bottom:6px; line-height:1.4;">
+                                {{ issue.get('description', '-') }}
+                            </p>
+                            <div style="font-size:11px; color:#999;">
+                                置信度: {{ issue.get('confidence', '-') }}% | 
+                                数量: {{ issue.get('count', '-') }}
+                            </div>
+                            {% if issue.get('video_id') %}
+                            <div style="font-size:11px; color:#999; margin-top:4px;">
+                                视频ID: {{ issue.get('video_id', '-') }}
+                            </div>
+                            {% endif %}
+                            {% if issue.get('result_reason') %}
+                            <div style="font-size:11px; color:#999; margin-top:4px;">
+                                {{ issue.get('result_reason', '-') }}
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <!-- 视频检测结果 -->
+                    {% if video_result %}
+                    <div class="detail-section">
+                        <div class="detail-title">视频检测结果</div>
+                        
+                        {% if video_result.get('video_file') %}
+                        <div class="detail-row">
+                            <span class="detail-label">视频文件</span>
+                            <span class="detail-value" style="font-size:11px;">{{ video_result.get('video_file', '-') }}</span>
+                        </div>
+                        {% endif %}
+
+                        {% set detection_items = video_result.get('items', []) %}
+                        {% if detection_items %}
+                        <div style="margin-top:12px;">
+                            <div style="font-size:13px; color:#999; margin-bottom:8px;">
+                                检测片段详情 ({{ detection_items|length }}个)
+                            </div>
+                            <div style="max-height:300px; overflow-y:auto;">
+                                {% for det_item in detection_items %}
+                                <div style="background:#f8f9ff; padding:8px; border-radius:6px; margin-bottom:6px;">
+                                    <div style="font-size:12px; font-weight:600; color:#1890ff; margin-bottom:4px;">
+                                        检测项: {{ det_item.get('item_code', '-') }}
+                                    </div>
+                                    {% for segment in det_item.get('detection_segments', [])[:5] %}
+                                    <div style="font-size:11px; color:#666; padding:4px 0; border-bottom:1px solid #e8e8e8;">
+                                        时间段: {{ segment.get('start_time', 0) }}s - {{ segment.get('end_time', 0) }}s
+                                        (时长: {{ segment.get('duration_sec', 0) }}s)
+                                    </div>
+                                    {% endfor %}
+                                    {% if det_item.get('detection_segments', [])|length > 5 %}
+                                    <div style="font-size:11px; color:#999; text-align:center; padding:4px;">
+                                        ... 还有 {{ det_item.get('detection_segments', [])|length - 5 }} 个片段
+                                    </div>
+                                    {% endif %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <!-- 上传信息 -->
+                        {% set upload = video_result.get('upload', {}) %}
+                        {% if upload %}
+                        <div style="margin-top:12px; padding-top:12px; border-top:1px solid #f0f0f0;">
+                            <div style="font-size:12px; color:#999; margin-bottom:8px;">上传信息</div>
+                            {% if upload.get('target_url') %}
+                            <div style="background:#f0fdf4; padding:8px; border-radius:6px; margin-bottom:8px;">
+                                <div style="font-size:12px; color:#10b981; font-weight:600; margin-bottom:4px;">
+                                    标注视频已生成
+                                </div>
+                                <a href="{{ upload.get('target_url') }}" target="_blank" style="color:#667eea; font-size:12px;">
+                                    查看标注视频
+                                </a>
+                            </div>
+                            {% endif %}
+                            <div class="detail-row">
+                                <span class="detail-label">上传方法</span>
+                                <span class="detail-value">{{ upload.get('method', '-') }}</span>
+                            </div>
+                            <div class="detail-row">
+                                <span class="detail-label">状态码</span>
+                                <span class="detail-value">{{ upload.get('status_code', '-') }}</span>
+                            </div>
+                            <div class="detail-row">
+                                <span class="detail-label">文件名</span>
+                                <span class="detail-value" style="font-size:11px;">{{ upload.get('file_name', '-') }}</span>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- 视频播放器 -->
+                    {% if upload and upload.get('target_url') %}
+                    <div class="detail-section">
+                        <div class="detail-title">在线播放</div>
+                        <video class="video-player" controls preload="metadata" style="width:100%; border-radius:8px;">
+                            <source src="{{ upload.get('target_url') }}" type="video/mp4">
+                            您的浏览器不支持视频播放
+                        </video>
+                        <a href="{{ upload.get('target_url') }}"
+                           target="_blank"
+                           class="btn btn-primary"
+                           style="margin-top:12px; text-decoration:none; line-height:48px; display:block; text-align:center;">
+                            在新窗口打开视频
+                        </a>
+                    </div>
+                    {% endif %}
+                    {% endif %}
+
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endfor %}
+{% else %}
+    <div class="empty-state" style="padding-top:100px;">
+        <div style="font-size:48px;margin-bottom:16px;opacity:0.3;">未找到</div>
+        <div class="empty-text">未找到该任务的巡检结果</div>
+    </div>
+{% endif %}

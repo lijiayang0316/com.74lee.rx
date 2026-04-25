@@ -1,0 +1,132 @@
+{% extends "mobile_base.html" %}
+
+{% block title %}API文档 - 储冰检查{% endblock %}
+{% block header_title %}API文档{% endblock %}
+
+{% block content %}
+<div class="content" style="padding-top:0;">
+    <!-- API信息 -->
+    <div class="card">
+        <div class="card-header">API信息</div>
+        <div class="detail-row">
+            <span class="detail-label">测试环境</span>
+            <span class="detail-value" style="font-size:11px;">http://36.140.192.250:8017</span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">API版本</span>
+            <span class="detail-value">v1</span>
+        </div>
+    </div>
+
+    <!-- 接口1: 文件上传 -->
+    <div class="card">
+        <div class="card-header">
+            <span class="status-tag status-success" style="background:#10b981; color:white;">POST</span>
+            <span style="margin-left:8px; font-size:14px;">/api/v1/uploads/files</span>
+        </div>
+        <p style="font-size:13px; color:#666; margin:12px 0;">上传视频或图片文件到服务器</p>
+
+        <div style="background:#f5f5f5; padding:12px; border-radius:8px; margin-bottom:12px;">
+            <div style="font-weight:600; font-size:13px; margin-bottom:8px;">请求参数</div>
+            <table style="width:100%; font-size:12px;">
+                <tr style="border-bottom:1px solid #e8e8e8;">
+                    <td style="padding:6px 0; color:#999;">files</td>
+                    <td style="padding:6px 0; text-align:right;">List[File]</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="code-block">
+curl -X POST "http://36.140.192.250:8017/api/v1/uploads/files" \
+  -F "files=@video.mp4"
+        </div>
+
+        <div style="background:#f0fdf4; padding:8px; border-radius:8px; margin-top:12px; font-size:12px;">
+            <strong>返回:</strong> folder_id（用于后续巡检）
+        </div>
+    </div>
+
+    <!-- 接口2: 视频巡检 -->
+    <div class="card">
+        <div class="card-header">
+            <span class="status-tag status-success" style="background:#10b981; color:white;">POST</span>
+            <span style="margin-left:8px; font-size:14px;">/api/v1/inspections/video</span>
+        </div>
+        <p style="font-size:13px; color:#666; margin:12px 0;">创建视频巡检任务，检测制冰机开启状态</p>
+
+        <div style="background:#f5f5f5; padding:12px; border-radius:8px; margin-bottom:12px;">
+            <div style="font-weight:600; font-size:13px; margin-bottom:8px;">请求参数</div>
+            <table style="width:100%; font-size:12px;">
+                <tr style="border-bottom:1px solid #e8e8e8;">
+                    <td style="padding:6px 0; color:#999;">item_codes</td>
+                    <td style="padding:6px 0; text-align:right;">Array ["000012"]</td>
+                </tr>
+                <tr style="border-bottom:1px solid #e8e8e8;">
+                    <td style="padding:6px 0; color:#999;">image_folder_id</td>
+                    <td style="padding:6px 0; text-align:right;">String</td>
+                </tr>
+                <tr>
+                    <td style="padding:6px 0; color:#999;">device_id</td>
+                    <td style="padding:6px 0; text-align:right;">String（可选）</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="code-block">
+{
+  "item_codes": ["000012"],
+  "image_folder_id": "folder_id",
+  "device_id": "device001"
+}
+        </div>
+
+        <div style="background:#f0fdf4; padding:8px; border-radius:8px; margin-top:12px; font-size:12px;">
+            <strong>返回:</strong> task_id（任务ID）
+        </div>
+    </div>
+
+    <!-- 接口3: 结果查询 -->
+    <div class="card">
+        <div class="card-header">
+            <span class="status-tag" style="background:#3b82f6; color:white;">GET</span>
+            <span style="margin-left:8px; font-size:14px;">/api/v1/inspections/results</span>
+        </div>
+        <p style="font-size:13px; color:#666; margin:12px 0;">查询巡检结果详情</p>
+
+        <div style="background:#f5f5f5; padding:12px; border-radius:8px; margin-bottom:12px;">
+            <div style="font-weight:600; font-size:13px; margin-bottom:8px;">查询参数</div>
+            <table style="width:100%; font-size:12px;">
+                <tr style="border-bottom:1px solid #e8e8e8;">
+                    <td style="padding:6px 0; color:#999;">task_id</td>
+                    <td style="padding:6px 0; text-align:right;">String（可选）</td>
+                </tr>
+                <tr style="border-bottom:1px solid #e8e8e8;">
+                    <td style="padding:6px 0; color:#999;">start_time</td>
+                    <td style="padding:6px 0; text-align:right;">DateTime（可选）</td>
+                </tr>
+                <tr>
+                    <td style="padding:6px 0; color:#999;">end_time</td>
+                    <td style="padding:6px 0; text-align:right;">DateTime（可选）</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="code-block">
+GET /api/v1/inspections/results?task_id=VIDEO-20260325-ABC123
+        </div>
+
+        <div style="background:#f0fdf4; padding:8px; border-radius:8px; margin-top:12px; font-size:12px;">
+            <strong>返回:</strong> 巡检结果列表（含标注视频链接）
+        </div>
+    </div>
+
+    <!-- 巡检项说明 -->
+    <div class="card">
+        <div class="card-header">巡检项编码</div>
+        <div class="detail-row">
+            <span class="detail-label">000012</span>
+            <span class="detail-value">制冰机开门检测</span>
+        </div>
+    </div>
+</div>
+{% endblock %}

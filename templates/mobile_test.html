@@ -1,0 +1,176 @@
+{% extends "mobile_base.html" %}
+
+{% block title %}API测试 - 储冰检查{% endblock %}
+{% block header_title %}API测试{% endblock %}
+
+{% block content %}
+<div class="content">
+    <!-- 测试表单 -->
+    <div class="card">
+        <div class="card-header">测试接口</div>
+
+        <div class="input-group">
+            <label class="input-label">选择接口</label>
+            <select id="endpoint" class="input">
+                <option value="results">GET /api/v1/inspections/results</option>
+            </select>
+        </div>
+
+        <div class="input-group">
+            <label class="input-label">任务ID（可选）</label>
+            <input type="text" id="taskId" class="input" placeholder="留空查询所有">
+        </div>
+
+        <div class="input-group">
+            <label class="input-label">开始时间（可选）</label>
+            <input type="datetime-local" id="startTime" class="input">
+        </div>
+
+        <div class="input-group">
+            <label class="input-label">结束时间（可选）</label>
+            <input type="datetime-local" id="endTime" class="input">
+        </div>
+
+        <button class="btn btn-primary" onclick="testApi()">
+            发送请求
+        </button>
+    </div>
+
+    <!-- 响应结果 -->
+    <div class="card">
+        <div class="card-header">
+            <span>响应结果</span>
+            <button class="status-tag status-success" onclick="copyResult()" style="border:none;cursor:pointer;background:#f5f5f5;color:#333;">
+                复制
+            </button>
+        </div>
+        <div id="resultArea">
+            <div class="empty-state" style="padding:40px 20px;">
+                <div class="empty-icon">
+                    <svg viewBox="0 0 24 24" fill="currentColor" style="width:64px;height:64px;opacity:0.3;">
+                        <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z"/>
+                    </svg>
+                </div>
+                <div class="empty-text">发送请求后将在此显示结果</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 测试历史 -->
+    <div class="card">
+        <div class="card-header">测试历史</div>
+        <div id="historyArea">
+            <div class="empty-state" style="padding:20px;">
+                <div class="empty-text">暂无测试记录</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let testHistory = [];
+
+async function testApi() {
+    const endpoint = document.getElementById('endpoint').value;
+    const taskId = document.getElementById('taskId').value;
+    const startTime = document.getElementById('startTime').value;
+    const endTime = document.getElementById('endTime').value;
+
+    const params = {
+        task_id: taskId || null,
+        start_time: startTime ? startTime.replace('T', ' ') + ':00' : null,
+        end_time: endTime ? endTime.replace('T', ' ') + ':00' : null
+    };
+
+    // 显示加载状态
+    document.getElementById('resultArea').innerHTML = '<div class="loading"><div class="loading-spinner"></div><div>请求中...</div></div>';
+
+    try {
+        const response = await fetch('/api/test', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                endpoint: endpoint,
+                params: params
+            })
+        });
+
+        const data = await response.json();
+
+        // 显示结果
+        let resultHtml = `
+            <div style="margin-bottom:12px;">
+                <span class="status-tag ${data.success ? 'status-success' : 'status-error'}">
+                    ${data.success ? '✅ 成功' : '❌ 失败'}
+                </span>
+            </div>
+        `;
+
+        if (data.error) {
+            resultHtml += `<div style="color:#f44336; font-size:13px; margin-bottom:12px;">${data.error}</div>`;
+        }
+
+        resultHtml += `<pre class="code-block" style="max-height:300px; overflow-y:auto;">${JSON.stringify(data.result, null, 2)}</pre>`;
+
+        document.getElementById('resultArea').innerHTML = resultHtml;
+
+        // 添加到历史记录
+        addToHistory(endpoint, params, data);
+
+    } catch (error) {
+        document.getElementById('resultArea').innerHTML = `
+            <div class="empty-state" style="padding:40px 20px;">
+                <div class="empty-icon">❌</div>
+                <div class="empty-text">请求失败: ${error}</div>
+            </div>
+        `;
+    }
+}
+
+function addToHistory(endpoint, params, result) {
+    const historyItem = {
+        time: new Date().toLocaleString(),
+        endpoint: endpoint,
+        success: result.success
+    };
+
+    testHistory.unshift(historyItem);
+
+    if (testHistory.length > 5) {
+        testHistory.pop();
+    }
+
+    updateHistoryDisplay();
+}
+
+function updateHistoryDisplay() {
+    if (testHistory.length === 0) {
+        document.getElementById('historyArea').innerHTML = '<div class="empty-state" style="padding:20px;"><div class="empty-text">暂无测试记录</div></div>';
+        return;
+    }
+
+    const html = testHistory.map((item, index) => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #f0f0f0;">
+            <div>
+                <span style="font-size:13px; font-weight:600;">${item.endpoint}</span>
+                <span style="margin-left:8px; font-size:12px;">${item.success ? '✅' : '❌'}</span>
+            </div>
+            <span style="font-size:11px; color:#999;">${item.time}</span>
+        </div>
+    `).join('');
+
+    document.getElementById('historyArea').innerHTML = html;
+}
+
+function copyResult() {
+    const resultText = document.getElementById('resultArea').innerText;
+    navigator.clipboard.writeText(resultText).then(() => {
+        showToast('已复制到剪贴板');
+    });
+}
+</script>
+{% endblock %}
