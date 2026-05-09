@@ -123,11 +123,13 @@
                         检测片段 {{ video_result.get('items', [])|length }} 个
                     </div>
                     {% if video_result.get('upload', {}).get('target_url') %}
-                    <div style="margin-top: 8px;">
-                        <button onclick="event.stopPropagation(); previewVideo('{{ video_result.get('upload', {}).get('target_url') }}')"
-                                style="background: #1890ff; color: white; border: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; width: 100%;">
-                            播放标注视频
-                        </button>
+                    <div style="margin-top: 8px; border-radius: 8px; overflow: hidden; background: #000;">
+                        <video controls autoplay playsinline style="width:100%; display:block; max-height: 320px; object-fit: contain; background:#000;"
+                               preload="metadata"
+                               onclick="event.stopPropagation()">
+                            <source src="{{ video_result.get('upload', {}).get('target_url') }}" type="video/mp4">
+                            您的浏览器不支持视频播放
+                        </video>
                     </div>
                     {% endif %}
                 </div>
